@@ -1,0 +1,26 @@
+name: Update like count
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # every 10 minutes (private repo: use "*/30 * * * *")
+  workflow_dispatch:          # adds a "Run workflow" button for testing
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy the game's like count into SCRATCHPOT
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: |
+          LIKES=$(curl -fsS "https://games.roblox.com/v1/games/votes?universeIds=10778959303" | jq '.data[0].upVotes')
+          [[ "$LIKES" =~ ^[0-9]+$ ]] || { echo "Couldn't read likes: $LIKES"; exit 1; }
+          echo "Likes on the game page: $LIKES"
+          MD5=$(printf '%s' "$LIKES" | openssl dgst -md5 -binary | base64)
+          curl -fsS -X POST \
+            "https://apis.roblox.com/datastores/v1/universes/10778959303/standard-datastores/datastore/entries/entry?datastoreName=Scratchpot_Global_v1&entryKey=likes" \
+            -H "x-api-key: $ROBLOX_API_KEY" \
+            -H "content-type: application/json" \
+            -H "content-md5: $MD5" \
+            --data "$LIKES"
+          echo "Saved $LIKES to the game."
